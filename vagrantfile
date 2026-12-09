@@ -1,0 +1,25 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+Vagrant.configure("2") do |config|
+  db_name = "development"
+  db_user = "user"
+  db_pass = "pass"
+  vm_cpus = 1
+  vm_memory = 2048
+  vm_name = "development.local"
+
+  config.vm.box = "debian/bookworm64"
+  config.vm.hostname = vm_name
+  config.vm.network "private_network", ip: "192.168.56.10"
+  config.vm.network "forwarded_port", guest: 80, host: 8080, auto_correct: true
+  config.vm.network "forwarded_port", guest: 443, host: 8443, auto_correct: true
+  config.vm.network "forwarded_port", guest: 3306, host: 33060, auto_correct: true
+  config.vm.provider "virtualbox" do |vb|
+    vb.cpus = vm_cpus
+    vb.memory = vm_memory
+    vb.name = vm_name
+  end
+  config.vm.provision "shell", path: "provision/bootstrap.sh", args: [db_name, db_user, db_pass, vm_name]
+  config.vm.synced_folder "./src", "/var/www", owner: "www-data", group: "www-data", mount_options: ["dmode=775", "fmode=664"]
+end
