@@ -34,8 +34,16 @@ apt-get update -y
 apt-get install -y --no-install-recommends \
     nginx \
     mariadb-server \
-    php-fpm php-cli php-mysql php-mbstring php-xml php-curl php-zip php-intl php-gd \
+    php-fpm php-cli php-mysql php-mbstring php-xml php-curl php-zip php-intl php-gd php-imagick php-opcache \
     composer git unzip curl ca-certificates openssl
+
+# phpMyAdmin, installed non-interactively. dbconfig is off because the database is created
+# below by this script, and no web server is configured automatically: nginx is set up here.
+cat <<'EOF' | debconf-set-selections
+phpmyadmin phpmyadmin/dbconfig-install boolean false
+phpmyadmin phpmyadmin/reconfigure-webserver multiselect
+EOF
+apt-get install -y --no-install-recommends phpmyadmin
 
 PHP_VERSION="$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;')"
 PHP_SOCK="/run/php/php${PHP_VERSION}-fpm.sock"
@@ -61,6 +69,7 @@ CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8m
 CREATE USER IF NOT EXISTS '${DB_USER}'@'%' IDENTIFIED BY '${DB_PASS}';
 ALTER USER '${DB_USER}'@'%' IDENTIFIED BY '${DB_PASS}';
 GRANT ALL PRIVILEGES ON \`${DB_NAME}\`.* TO '${DB_USER}'@'%';
+ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('${DB_PASS}') OR unix_socket;
 FLUSH PRIVILEGES;
 SQL
 
@@ -113,6 +122,21 @@ server {
 
     access_log /var/log/nginx/app.access.log;
     error_log  /var/log/nginx/app.error.log;
+
+    # phpMyAdmin, served from the Debian package in /usr/share/phpmyadmin, not from /var/www.
+    # ^~ stops the global .php location below from taking these requests.
+    location ^~ /phpmyadmin/ {
+        root /usr/share/;
+        index index.php;
+
+        location ~ ^/phpmyadmin/(.+\.php)$ {
+            try_files $uri =404;
+            include fastcgi_params;
+            fastcgi_param SCRIPT_FILENAME $request_filename;
+            fastcgi_param HTTPS on;
+            fastcgi_pass unix:__PHP_SOCK__;
+        }
+    }
 
     location / {
         try_files $uri $uri/ /index.php?$query_string;

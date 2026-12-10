@@ -3,7 +3,7 @@
 
 Vagrant.configure("2") do |config|
   db_name = "development"
-  db_user = "user"
+  db_user = "root"
   db_pass = "pass"
   vm_cpus = 1
   vm_memory = 2048
